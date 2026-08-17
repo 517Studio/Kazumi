@@ -95,13 +95,16 @@
           - name: Build Flutter for Android
             run: >-
               flutter build apk --split-per-abi
+              --target-platform android-arm,android-arm64
               --dart-define=DANDANAPI_APPID=$DANDANAPI_APPID
               --dart-define=DANDANAPI_KEY=$DANDANAPI_KEY
               --dart-define=KAZUMI_APPID=$KAZUMI_APPID
               --dart-define=KAZUMI_KEY=$KAZUMI_KEY
             shell: bash
           - name: Package android build output
-            run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Kazumi_android_${env:tag}.apk
+            run: |
+              cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk Kazumi_android_${env:tag}.apk
+              cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk Kazumi_android_${env:tag}_armeabi-v7a.apk
             shell: bash
 
           - name: Upload android outputs
@@ -520,12 +523,11 @@
               path: android_outputs 
           - name: List files in android_outputs directory
             run: ls -l android_outputs   
-          - name: Copy android build file to unsigned floder
+          - name: Copy android build files to unsigned folders
             run: | 
-              mkdir build
-              mkdir build/unsigned
-              mkdir build/signed
-              cp android_outputs/* build/unsigned/Kazumi_android_${{ env.tag }}.apk
+              mkdir -p build/unsigned/arm64 build/unsigned/arm32 build/signed
+              cp android_outputs/Kazumi_android_${{ env.tag }}.apk build/unsigned/arm64/
+              cp android_outputs/Kazumi_android_${{ env.tag }}_armeabi-v7a.apk build/unsigned/arm32/
 
           - name: Download iOS build file
             uses: actions/download-artifact@v4
@@ -567,19 +569,32 @@
           - name: Copy linux arm64 build file to root
             run: cp linux_arm64_outputs/* .
 
-          - name: Sign APK
-            id: sign_app
+          - name: Sign arm64 APK
+            id: sign_arm64_app
             uses: filippoLeporati93/android-release-signer@v1
             with:
-              releaseDirectory: build/unsigned
+              releaseDirectory: build/unsigned/arm64
               signingKeyBase64: ${{ secrets.SIGNING_KEY_BASE64 }}
               alias: ${{ secrets.KEY_ALIAS }}
               keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
             env:
               BUILD_TOOLS_VERSION: "34.0.0"
 
-          - name: Copy Signed android build file
-            run: cp ${{steps.sign_app.outputs.signedReleaseFile}} build/signed/Kazumi_android_${{ env.tag }}.apk
+          - name: Sign 32-bit ARM APK
+            id: sign_arm32_app
+            uses: filippoLeporati93/android-release-signer@v1
+            with:
+              releaseDirectory: build/unsigned/arm32
+              signingKeyBase64: ${{ secrets.SIGNING_KEY_BASE64 }}
+              alias: ${{ secrets.KEY_ALIAS }}
+              keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+            env:
+              BUILD_TOOLS_VERSION: "34.0.0"
+
+          - name: Copy signed android build files
+            run: |
+              cp ${{steps.sign_arm64_app.outputs.signedReleaseFile}} build/signed/Kazumi_android_${{ env.tag }}.apk
+              cp ${{steps.sign_arm32_app.outputs.signedReleaseFile}} build/signed/Kazumi_android_${{ env.tag }}_armeabi-v7a.apk
 
           - name: Create release
             uses: softprops/action-gh-release@v2
